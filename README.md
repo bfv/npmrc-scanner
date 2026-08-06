@@ -19,6 +19,7 @@ node repo-scanner.mjs [owner] [options]
 | Flag | Description | Default |
 |---|---|---|
 | `-o, --owner <name>` | GitHub owner/org to scan | `bfv` |
+| `-f, --file <path>` | File with repo names to scan, one `owner/repo` per line (overrides `--owner` discovery) | |
 | `--output <file>` | Output JSON file path | `repos.json` |
 | `--concurrency <n>` | Number of repos to scan in parallel | `8` |
 | `--discover-only` | Only list repos, skip `package.json`/`.npmrc` checks | off |
@@ -31,6 +32,14 @@ node repo-scanner.mjs [owner] [options]
 node repo-scanner.mjs
 node repo-scanner.mjs --owner myorg --active
 node repo-scanner.mjs -o myorg --output out.json --concurrency 4
+node repo-scanner.mjs --file repos.txt
+```
+
+`repos.txt` format (plain text, one repo per line):
+
+```
+bfv/npmrc-scanner
+bfv/some-other-repo
 ```
 
 **Output** (`repos.json` by default): per-repo `hasPackageJson` and `npmrcOk` flags, plus a summary table printed to the console. `npmrcOk` is only `true`/`false` when `hasPackageJson` is `true`; otherwise it is `--`.

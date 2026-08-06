@@ -27,6 +27,8 @@ package.json and a compliant .npmrc.
 
 Options:
   -o, --owner <name>     GitHub owner/org to scan (default: bfv)
+  -f, --file <path>      File containing repo names to scan (one per line,
+                          format "owner/repo"). Overrides --owner discovery.
   --output <file>        Output JSON file path (default: repos.json)
   --concurrency <n>      Number of repos to scan in parallel (default: 8)
   --discover-only        Only list repos, skip package.json/.npmrc checks
@@ -37,13 +39,15 @@ Examples:
   repo-scanner
   repo-scanner --owner myorg --active
   repo-scanner -o myorg --output out.json --concurrency 4
+  repo-scanner --file repos.txt
 `;
 
 function parseArgs(argv) {
-  const cfg = { owner: 'bfv', output: 'repos.json', concurrency: 8, discoverOnly: false, active: false, help: false };
+  const cfg = { owner: 'bfv', file: null, output: 'repos.json', concurrency: 8, discoverOnly: false, active: false, help: false };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--owner' || a === '-o') cfg.owner = argv[++i];
+    else if (a === '--file' || a === '-f') cfg.file = argv[++i];
     else if (a === '--output') cfg.output = argv[++i];
     else if (a === '--concurrency') cfg.concurrency = Number(argv[++i]);
     else if (a === '--discover-only') cfg.discoverOnly = true;
@@ -59,6 +63,23 @@ async function listRepos(owner) {
   const all = JSON.parse(raw);
   if (!Array.isArray(all)) throw new Error('Unexpected output from gh repo list');
   return all.map(r => ({ name: r.name, full_name: `${owner}/${r.name}`, private: r.isPrivate, archived: r.isArchived }));
+}
+
+async function reposFromFile(filePath, concurrency) {
+  const raw = await fs.readFile(filePath, 'utf8');
+  const entries = raw
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith('#'));
+
+  return runInBatches(entries, async (fullName) => {
+    if (!/^[^/\s]+\/[^/\s]+$/.test(fullName)) {
+      throw new Error(`Invalid repo entry "${fullName}", expected format "owner/repo"`);
+    }
+    const raw = await gh(['repo', 'view', fullName, '--json', 'name,owner,isArchived,isPrivate']);
+    const info = JSON.parse(raw);
+    return { name: info.name, full_name: `${info.owner.login}/${info.name}`, private: info.isPrivate, archived: info.isArchived };
+  }, concurrency);
 }
 
 function isNotFoundError(err) {
@@ -115,11 +136,13 @@ async function main() {
     console.log(USAGE);
     return;
   }
-  const allRepos = await listRepos(cfg.owner);
+  const allRepos = cfg.file ? await reposFromFile(cfg.file, cfg.concurrency) : await listRepos(cfg.owner);
   const repos = cfg.active ? allRepos.filter(r => !r.archived) : allRepos;
+  const source = cfg.file ? `file ${cfg.file}` : cfg.owner;
 
   const output = {
-    owner: cfg.owner,
+    owner: cfg.file ? null : cfg.owner,
+    sourceFile: cfg.file || undefined,
     generatedAt: new Date().toISOString(),
     discoverOnly: cfg.discoverOnly,
     count: repos.length,
@@ -137,13 +160,13 @@ async function main() {
   await fs.writeFile(cfg.output, JSON.stringify(output, null, 2));
 
   if (cfg.discoverOnly) {
-    console.log(`Found ${repos.length} repos for ${cfg.owner}:`);
+    console.log(`Found ${repos.length} repos for ${source}:`);
     console.table(repos.map(r => ({ name: r.name, full_name: r.full_name, private: r.private, archived: r.archived })));
   } else {
     const nonArchived = output.repos.filter(r => !r.archived);
     const withPkg = nonArchived.filter(r => r.hasPackageJson).length;
     const npmOkCount = nonArchived.filter(r => r.npmrcOk === true).length;
-    console.log(`Found ${repos.length} repos for ${cfg.owner} (${nonArchived.length} non-archived); ${withPkg} have package.json; ${npmOkCount} are npm ok:`);
+    console.log(`Found ${repos.length} repos for ${source} (${nonArchived.length} non-archived); ${withPkg} have package.json; ${npmOkCount} are npm ok:`);
     console.table(output.repos.map(r => ({ name: r.name, archived: r.archived, hasPackageJson: r.hasPackageJson, npmrcOk: r.npmrcOk === '--' ? NOT_APPLICABLE : r.npmrcOk })));
   }
   console.log(`Report written to ${cfg.output}`);
