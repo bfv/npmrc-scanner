@@ -161,13 +161,13 @@ async function main() {
 
   if (cfg.discoverOnly) {
     console.log(`Found ${repos.length} repos for ${source}:`);
-    console.table(repos.map(r => ({ name: r.name, full_name: r.full_name, private: r.private, archived: r.archived })));
+    console.table(repos.map(r => ({ name: r.full_name, private: r.private, archived: r.archived })));
   } else {
     const nonArchived = output.repos.filter(r => !r.archived);
     const withPkg = nonArchived.filter(r => r.hasPackageJson).length;
     const npmOkCount = nonArchived.filter(r => r.npmrcOk === true).length;
     console.log(`Found ${repos.length} repos for ${source} (${nonArchived.length} non-archived); ${withPkg} have package.json; ${npmOkCount} are npm ok:`);
-    console.table(output.repos.map(r => ({ name: r.name, archived: r.archived, hasPackageJson: r.hasPackageJson, npmrcOk: r.npmrcOk === '--' ? NOT_APPLICABLE : r.npmrcOk })));
+    console.table(output.repos.map(r => ({ name: r.full_name, archived: r.archived, hasPackageJson: r.hasPackageJson, npmrcOk: r.npmrcOk === '--' ? NOT_APPLICABLE : r.npmrcOk })));
   }
   console.log(`Report written to ${cfg.output}`);
 }
