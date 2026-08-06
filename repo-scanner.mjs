@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 import { promises as fs } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { promisify, inspect } from 'node:util';
 import process from 'node:process';
+
+// Displays as a bare `--` (no quotes) in console.table, unlike a plain string.
+const NOT_APPLICABLE = { [inspect.custom]: () => '--' };
 
 const execFileAsync = promisify(execFile);
 const GH = 'gh';
@@ -124,8 +127,8 @@ async function main() {
       repos,
       async (repo) => {
         const hasPackageJsonResult = await hasPackageJson(repo.full_name);
-        const npmOk = await isNpmOk(repo.full_name);
-        return { ...repo, hasPackageJson: hasPackageJsonResult, npmOk };
+        const npmrcOk = hasPackageJsonResult ? await isNpmOk(repo.full_name) : '--';
+        return { ...repo, hasPackageJson: hasPackageJsonResult, npmrcOk };
       },
       cfg.concurrency
     ),
@@ -139,9 +142,9 @@ async function main() {
   } else {
     const nonArchived = output.repos.filter(r => !r.archived);
     const withPkg = nonArchived.filter(r => r.hasPackageJson).length;
-    const npmOkCount = nonArchived.filter(r => r.npmOk).length;
+    const npmOkCount = nonArchived.filter(r => r.npmrcOk === true).length;
     console.log(`Found ${repos.length} repos for ${cfg.owner} (${nonArchived.length} non-archived); ${withPkg} have package.json; ${npmOkCount} are npm ok:`);
-    console.table(output.repos.map(r => ({ name: r.name, archived: r.archived, hasPackageJson: r.hasPackageJson, npmOk: r.npmOk })));
+    console.table(output.repos.map(r => ({ name: r.name, archived: r.archived, hasPackageJson: r.hasPackageJson, npmrcOk: r.npmrcOk === '--' ? NOT_APPLICABLE : r.npmrcOk })));
   }
   console.log(`Report written to ${cfg.output}`);
 }

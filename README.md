@@ -33,7 +33,7 @@ node repo-scanner.mjs --owner myorg --active
 node repo-scanner.mjs -o myorg --output out.json --concurrency 4
 ```
 
-**Output** (`repos.json` by default): per-repo `hasPackageJson` and `npmOk` flags, plus a summary table printed to the console.
+**Output** (`repos.json` by default): per-repo `hasPackageJson` and `npmrcOk` flags, plus a summary table printed to the console. `npmrcOk` is only `true`/`false` when `hasPackageJson` is `true`; otherwise it is `--`.
 
 ### `apply-npmrc.mjs`
 
